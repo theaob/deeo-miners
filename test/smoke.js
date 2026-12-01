@@ -52,6 +52,34 @@ const { chromium } = require('playwright');
     for (let k = 0; k < 200; k++) d.step(dt);
     log.blasted = d.Lv.tiles.reduce((n, t) => n + (DM.Level.isSolid(t) ? 1 : 0), 0) < solid0;
 
+    // ledge grab: carve a pocket with a 3-tile wall and drop the miner beside it
+    d.Lv.ents = d.Lv.ents.filter((e) => e.type === 'pickup');
+    const H = DM.Level.H;
+    const bx = Math.min(W - 6, Math.max(4, Math.floor(d.P.x / 16))), by = Math.min(H - 4, Math.max(8, Math.floor(d.P.y / 16)));
+    for (let y = by - 7; y <= by + 2; y++) for (let x = bx - 2; x <= bx + 3; x++) {
+      d.Lv.tiles[y * W + x] = y === by + 2 || (x === bx + 2 && y >= by - 1) ? T.DIRT : T.AIR;
+    }
+    d.Lv.ropes.clear();
+    Object.assign(d.P, { x: (bx + 2) * 16 - 10.5, y: (by - 1) * 16 - 8, vx: 0, vy: 0, climb: false, hang: null, stun: 0, invuln: 5, ledgeCd: 0 });
+    d.press('right');
+    for (let k = 0; k < 90 && !d.P.hang; k++) d.step(dt);
+    d.release('right');
+    log.ledgeGrab = !!d.P.hang;
+    for (let k = 0; k < 30; k++) d.step(dt);
+    log.ledgeHolds = !!d.P.hang;
+    tap('up');
+    log.ledgeClimb = !d.P.hang && Math.abs(d.P.y + d.P.h - (by - 1) * 16) < 1;
+
+    // canary: free it with the pickaxe, it should follow the miner
+    const canary = d.spawn('canary', bx, by - 2);
+    canary.x = d.P.x + d.P.w + 1; canary.y = d.P.y + 2; d.P.face = 1;
+    for (let k = 0; k < 20; k++) d.step(dt);
+    tap('pick');
+    log.canaryFreed = canary.mode === 'free';
+    d.P.x -= 40;
+    for (let k = 0; k < 90; k++) d.step(dt);
+    log.canaryFollows = Math.hypot(canary.x - d.P.x, canary.y - d.P.y) < 30;
+
     // ride the lift, shop, descend
     d.P.x = d.Lv.exit.x * d.TILE + 3; d.P.y = d.Lv.exit.y * d.TILE + 2; d.P.vy = 0; d.P.invuln = 5;
     for (let k = 0; k < 10; k++) d.step(dt);
@@ -61,6 +89,7 @@ const { chromium } = require('playwright');
     tap('up'); tap('up'); tap('up'); tap('up'); // wraps to "Dynamite"
     const dyn0 = d.G.dyn;
     tap('jump');
+    log.canaryRewarded = d.G.canaries === 1 && /Canary/.test(d.G.note);
     log.bought = d.G.dyn === dyn0 + 3 && d.G.gold < 5000;
     tap('up');
     tap('jump');

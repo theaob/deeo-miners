@@ -215,6 +215,22 @@
       }
     }
 
+    // a caged canary, left behind by an earlier crew, waits somewhere far away
+    if (chance(0.7)) {
+      const spots = [];
+      const taken = new Set(entities.map((e) => e.y * W + e.x));
+      for (let y = 2; y < H - 1; y++) {
+        for (let x = 2; x < W - 2; x++) {
+          if (at(x, y) === T.AIR && at(x, y - 1) === T.AIR && isSolid(at(x, y + 1)) && !taken.has(y * W + x) &&
+              Math.abs(x - spawn.x) + Math.abs(y - spawn.y) > 14 && !(x === exit.x && y === exit.y)) spots.push([x, y]);
+        }
+      }
+      if (spots.length) {
+        const [x, y] = spots[Math.floor(r() * spots.length)];
+        entities.push({ type: 'canary', x, y });
+      }
+    }
+
     return { W, H, tiles, spawn, exit, entities, seed, depth };
   }
 

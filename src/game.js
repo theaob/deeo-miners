@@ -83,7 +83,7 @@
   const cxOf = (e) => e.x + e.w / 2, cyOf = (e) => e.y + e.h / 2;
 
   function newRun() {
-    G = { depth: 1, hp: 4, dyn: 4, rope: 4, oil: 100, gold: 0, score: 0, seed: (Math.random() * 0x7fffffff) | 0, kills: 0 };
+    G = { depth: 1, hp: 4, dyn: 4, rope: 4, oil: 100, gold: 0, score: 0, seed: (Math.random() * 0x7fffffff) | 0, kills: 0, canaries: 0, note: '' };
     startLevel();
     state = 'play';
   }
@@ -97,7 +97,7 @@
     P = {
       x: lvl.spawn.x * TILE + 3, y: lvl.spawn.y * TILE + 2, w: 10, h: 14, vx: 0, vy: 0, face: 1,
       ground: false, climb: false, jumping: false, coyote: 0, jbuf: 0, invuln: 0, stun: 0,
-      swing: 0, swingDir: [1, 0], pickCd: 0, climbCd: 0, peakY: 0, anim: 0, dead: false,
+      swing: 0, swingDir: [1, 0], pickCd: 0, climbCd: 0, ledgeCd: 0, hang: null, peakY: 0, anim: 0, dead: false,
     };
     P.peakY = P.y;
     for (const e of lvl.entities) spawn(e.type, e.x, e.y);
@@ -115,6 +115,7 @@
       case 'bat': e = { x: px + 2, y: py, w: 12, h: 6, hp: 1, mode: 'hang' }; break;
       case 'stalactite': e = { x: px + 4, y: py, w: 8, h: 12, mode: 'hang', timer: 0 }; break;
       case 'crate': e = { x: px + 2, y: py + 4, w: 12, h: 12 }; break;
+      case 'canary': e = { x: px + 2, y: py + 4, w: 12, h: 12, mode: 'caged' }; break;
       case 'gold': return drop('gold', px + 8, py + 12, 0, 0, 100);
       case 'oil': return drop('oil', px + 8, py + 10, 0, 0);
       default: return null;
@@ -211,6 +212,7 @@
       if (e.type === 'pickup') { e.vx = kx * rand(60, 160); e.vy = rand(-220, -120); }
       else if (e.type === 'dynamite') e.fuse = Math.min(e.fuse, 0.12);
       else if (e.type === 'crate') breakCrate(e);
+      else if (e.type === 'canary') { if (e.mode === 'caged') freeCanary(e); }
       else if (e.type === 'stalactite') { e.dead = true; burst(cxOf(e), cyOf(e), PAL.a, 8, 80); }
       else damageEnemy(e, 9, kx);
     }
@@ -221,7 +223,7 @@
   function hurtPlayer(n, kx, cause, force) {
     if (P.dead || (P.invuln > 0 && !force)) return;
     G.hp -= n;
-    P.invuln = 1.3; P.stun = 0.25; P.climb = false; P.jumping = false;
+    P.invuln = 1.3; P.stun = 0.25; P.climb = false; P.hang = null; P.jumping = false;
     P.vx = (kx || 0) * 130; P.vy = -170;
     shake = Math.max(shake, 5);
     burst(cxOf(P), cyOf(P), PAL.r, 8, 90);
@@ -244,6 +246,7 @@
       if (e.dead || !overlap(hit, e)) continue;
       if (e.type === 'beetle' || e.type === 'slime' || e.type === 'bat') { damageEnemy(e, 1, dx || P.face); struck = true; }
       else if (e.type === 'crate') { breakCrate(e); struck = true; }
+      else if (e.type === 'canary' && e.mode === 'caged') { freeCanary(e); struck = true; }
       else if (e.type === 'stalactite' && e.mode !== 'fall') { e.mode = 'fall'; struck = true; }
       else if (e.type === 'dynamite') { e.vx = (dx || P.face) * 160; e.vy = -140 + dy * 120; struck = true; }
     }
@@ -303,13 +306,13 @@
     p.invuln = Math.max(0, p.invuln - dt);
     p.stun = Math.max(0, p.stun - dt);
     p.swing = Math.max(0, p.swing - dt);
-    p.pickCd -= dt; p.climbCd -= dt;
+    p.pickCd -= dt; p.climbCd -= dt; p.ledgeCd -= dt;
     const ax = (held.right ? 1 : 0) - (held.left ? 1 : 0);
     const tx = Math.floor(cxOf(p) / TILE), ty = Math.floor(cyOf(p) / TILE);
     const wasGround = p.ground;
 
     if (!p.climb && p.climbCd <= 0 && p.stun <= 0 && Lv.ropes.has(ty * W + tx) && (held.up || (held.down && !p.ground))) {
-      p.climb = true; p.jumping = false;
+      p.climb = true; p.hang = null; p.jumping = false;
     }
 
     if (p.climb) {
@@ -329,6 +332,24 @@
       if (pressed.jump) {
         p.climb = false; p.climbCd = 0.25;
         if (!held.down) { p.vy = -JUMP * 0.85; p.vx = ax * RUN; p.jumping = true; sfx('jump'); }
+      }
+    } else if (p.hang) {
+      const h = p.hang;
+      p.vx = 0; p.vy = 0; p.ground = false; p.peakY = p.y; p.face = h.dir;
+      if (!solidAt(h.wx, h.ty) || solidAt(h.wx, h.ty - 1)) p.hang = null;
+      else if (pressed.jump && !held.down) {
+        p.hang = null; p.ledgeCd = 0.2; p.vy = -JUMP * 0.9; p.jumping = true; sfx('jump');
+      } else if (pressed.jump || pressed.down) {
+        p.hang = null; p.ledgeCd = 0.35;
+      } else if (pressed.up) {
+        // pull up onto the ledge, if there is head room
+        const nx = h.dir > 0 ? h.wx * TILE + 1 : (h.wx + 1) * TILE - p.w - 1;
+        const ny = h.ty * TILE - p.h;
+        const x0 = Math.floor(nx / TILE), x1 = Math.floor((nx + p.w - 0.01) / TILE);
+        let room = true;
+        for (let x = x0; x <= x1; x++) if (solidAt(x, h.ty - 1)) room = false;
+        if (room) { p.x = nx; p.y = ny; p.hang = null; p.ground = true; p.ledgeCd = 0.2; }
+        else sfx('deny');
       }
     } else {
       if (p.stun <= 0) {
@@ -357,6 +378,20 @@
         if (ax) p.anim += dt * 10; else p.anim = 0;
       } else {
         p.peakY = Math.min(p.peakY, p.y);
+        // grab a ledge while falling against a wall
+        if (ax && p.vy > 0 && p.stun <= 0 && p.ledgeCd <= 0 && !held.down) {
+          const wx = Math.floor((ax > 0 ? p.x + p.w + 0.5 : p.x - 0.5) / TILE);
+          const hy = Math.floor((p.y + 2) / TILE);
+          const into = p.y + 2 - hy * TILE;
+          const x0 = Math.floor(p.x / TILE), x1 = Math.floor((p.x + p.w - 0.01) / TILE);
+          let clear = true;
+          for (let x = x0; x <= x1; x++) if (solidAt(x, hy - 1)) clear = false;
+          if (into < 9 && clear && solidAt(wx, hy) && !solidAt(wx, hy - 1)) {
+            p.hang = { wx, ty: hy, dir: ax };
+            p.y = hy * TILE - 3; p.vx = 0; p.vy = 0; p.jumping = false;
+            p.peakY = p.y;
+          }
+        }
       }
       // hazards underfoot
       const fx = Math.floor(cxOf(p) / TILE), fy = Math.floor((p.y + p.h - 2) / TILE);
@@ -379,6 +414,13 @@
     p.atExit = overlap(p, { x: ex + 2, y: ey, w: 12, h: 16 });
     if (p.atExit && (pressed.up || pressed.enter)) {
       sfx('exit');
+      G.note = '';
+      if (Lv.canary && !Lv.canary.dead) {
+        G.canaries++;
+        G.hp = Math.max(G.hp, Math.min(MAX_HP, G.hp + 1));
+        G.gold += 500; G.score += 500;
+        G.note = 'Canary saved: +1 health, +$500';
+      }
       state = 'shop'; shopSel = shopItems().length - 1;
     }
 
@@ -407,6 +449,15 @@
       burst(cxOf(e), cyOf(e), { beetle: PAL.r, slime: PAL.g, bat: PAL.p }[e.type], 12, 110);
       if (Math.random() < 0.35) drop('gold', cxOf(e), cyOf(e), rand(-40, 40), -120, 100);
     }
+  }
+
+  function freeCanary(e) {
+    e.mode = 'free';
+    Lv.canary = e;
+    burst(cxOf(e), cyOf(e), PAL.a, 10, 90);
+    burst(cxOf(e), cyOf(e), PAL.y, 6, 60);
+    floatText(cxOf(e), e.y - 6, 'Canary freed! Take it to the lift', PAL.y);
+    sfx('gem');
   }
 
   function breakCrate(e) {
@@ -497,6 +548,15 @@
       }
     },
     crate(e, dt) { phys(e, dt); },
+    canary(e, dt) {
+      e.anim += dt * 10;
+      if (e.mode === 'caged') { phys(e, dt); return; }
+      const tx = cxOf(P) - P.face * 13, ty = P.y - 6 + Math.sin(e.anim * 0.5) * 3;
+      const k = Math.min(1, dt * 5);
+      e.x += (tx - cxOf(e)) * k;
+      e.y += (ty - cyOf(e)) * k;
+      e.face = cxOf(P) >= cxOf(e) ? 1 : -1;
+    },
     dynamite(e, dt) {
       e.anim += dt;
       e.fuse -= dt;
@@ -687,6 +747,18 @@
         case 'bat': { const k = e.mode === 'hang' ? 'batHang' : Math.floor(e.anim) & 1 ? 'batA' : 'batB'; ctx.drawImage(white ? spr.white[k] : spr[k], x, y); break; }
         case 'stalactite': ctx.drawImage(spr.stalactite, x + (e.mode === 'shake' ? Math.round(Math.sin(clock * 60)) : 0), y); break;
         case 'crate': ctx.drawImage(spr.crate, x, y); break;
+        case 'canary':
+          if (e.mode === 'caged') {
+            ctx.drawImage(spr.canary, x + 3, y + 5 - (Math.floor(e.anim / 6) % 3 === 0 ? 1 : 0));
+            ctx.drawImage(spr.cage, x, y);
+            lights.push([x + 6, y + 6, 18]);
+          } else {
+            const img = Math.floor(e.anim) & 1 ? spr.canaryFlap : spr.canary;
+            if (e.face < 0) { ctx.save(); ctx.translate(x + 9, y); ctx.scale(-1, 1); ctx.drawImage(img, 0, 3); ctx.restore(); }
+            else ctx.drawImage(img, x + 3, y + 3);
+            lights.push([x + 6, y + 6, 26]);
+          }
+          break;
         case 'dynamite':
           ctx.drawImage(spr.dynamite, x, y);
           if (e.fuse < 0.6 && Math.floor(e.fuse * 20) & 1) { ctx.fillStyle = 'rgba(255,255,255,0.8)'; ctx.fillRect(x + 1, y + 2, 4, 6); }
@@ -819,9 +891,10 @@
     ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(0, 0, VW, VH);
     panel(72, 26, 240, 164);
     text('SUPPLY CART', VW / 2, 36, PAL.e, 'center', 14);
-    text('Depth ' + G.depth + ' cleared — you have $' + G.gold, VW / 2, 56, '#fff6c8', 'center');
+    text('Depth ' + G.depth + ' cleared — you have $' + G.gold, VW / 2, G.note ? 52 : 56, '#fff6c8', 'center');
+    if (G.note) text(G.note, VW / 2, 63, PAL.y, 'center', 7);
     shopItems().forEach((it, i) => {
-      const y = 76 + i * 17 + (it.leave ? 8 : 0);
+      const y = 78 + i * 17 + (it.leave ? 8 : 0);
       const ok = it.leave || (G.gold >= it.cost && (!it.can || it.can()));
       if (i === shopSel) { ctx.fillStyle = 'rgba(255,216,74,0.16)'; ctx.fillRect(84, y - 3, 216, 14); text('▶', 88, y, PAL.e); }
       text(it.name, 102, y, ok ? '#fff' : '#6c7488');
@@ -838,7 +911,7 @@
     text(G.cause + '.', VW / 2, 82, '#fff6c8', 'center');
     text('Reached depth ' + G.depth, VW / 2, 100, '#fff', 'center');
     text('Total haul  $' + G.score, VW / 2, 113, PAL.e, 'center');
-    text('Critters squashed  ' + G.kills, VW / 2, 126, '#fff', 'center');
+    text('Critters squashed  ' + G.kills + '   Canaries saved  ' + G.canaries, VW / 2, 126, '#fff', 'center');
     if (G.score && G.score >= best) text('NEW BEST!', VW / 2, 139, PAL.c, 'center');
     if (Math.floor(clock * 2) & 1) text(touchMode ? 'TAP TO DIG AGAIN' : 'PRESS ENTER TO DIG AGAIN', VW / 2, 153, '#fff', 'center');
   }
@@ -867,7 +940,7 @@
   }
 
   // backdrop mine for the title screen
-  G = { depth: 1, hp: 4, dyn: 0, rope: 0, oil: 100, gold: 0, score: 0, seed: (Math.random() * 1e6) | 0, kills: 0 };
+  G = { depth: 1, hp: 4, dyn: 0, rope: 0, oil: 100, gold: 0, score: 0, seed: (Math.random() * 1e6) | 0, kills: 0, canaries: 0, note: '' };
   startLevel();
   Lv.ents = Lv.ents.filter((e) => e.type === 'pickup' || e.type === 'crate' || e.type === 'stalactite');
   resize();
@@ -876,6 +949,6 @@
   // hooks for automated tests
   DM.debug = {
     get state() { return state; }, get G() { return G; }, get P() { return P; }, get Lv() { return Lv; },
-    step, press, release, TILE,
+    step, press, release, spawn, TILE,
   };
 })();

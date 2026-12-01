@@ -76,6 +76,12 @@
     batA: ['P..........P', 'PP...pp...PP', 'PPP.pppp.PPP', 'PPPPprprPPPP', '.PP.pppp.PP.', '....p..p....'],
     batB: ['............', '.....pp.....', '....pppp....', '.PPPprprPPP.', 'PPPPppppPPPP', 'PP..p..p..PP'],
     batHang: ['....pppp....', '...PppppP...', '...PprprP...', '...PppppP...', '....PppP....', '.....pp.....'],
+    canary: ['..yy...', '.yyky..', '.yyyyo.', 'yyYyy..', '.YYyy..', '..o.o..'],
+    canaryFlap: ['Y......', 'YYyy...', '.yyky..', '.yyyyo.', '.yyyy..', '..o.o..'],
+    cage: [
+      '.....aa.....', '....a..a....', '..aaaaaaaa..', '..a..a.a.a..', '.a..a..a..a.', '.a..a..a..a.',
+      '.a..a..a..a.', '.a..a..a..a.', '.a..a..a..a.', '.a..a..a..a.', '.aaaaaaaaaa.', '.AAAAAAAAAA.',
+    ],
     stalactite: ['aaaaaaaa', 'aaaaaaaa', '.aAaaaa.', '.aAaaaa.', '.aAaaa..', '..aAaa..', '..aAaa..', '..aAa...', '...Aa...', '...Aa...', '...a....', '...a....'],
     dynamite: ['...n..', '..n...', '.rrrr.', '.rwwr.', '.rrrr.', '.rrrr.', '.rwwr.', '.RRRR.'],
     gold: ['.eee..', 'eewee.', 'eeeeE.', '.eEEE.', '..EE..'],

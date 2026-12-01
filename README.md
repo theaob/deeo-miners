@@ -19,6 +19,7 @@ when the mine wins, you start again from the top.
 | Pickaxe (hold Up / Down to aim) | X or J |
 | Throw dynamite (Down drops it, Up lobs it high) | C or L |
 | Rope (hooks upward; hold Down to hang it off the ledge in front) | V or I |
+| Grab a ledge | Hold toward a wall while falling past its top; Up pulls you up, Jump leaps off, Down lets go |
 | Ride the lift | Up while standing in it |
 | Pause / mute | P / M |
 
@@ -32,6 +33,9 @@ Things worth knowing:
   dark itself starts to hurt. Oil cans and the supply cart refill it.
 - **Stomp or swing.** Jump on beetles, slimes and bats, or hit them with the
   pickaxe. Stalactites drop when you walk beneath them.
+- **Rescue the canary.** Most mines hide a caged canary far from the entrance.
+  Smash the cage and it follows you and lights the way; bring it to the lift for
+  +1 health and $500.
 - **Long falls hurt**, spikes hurt if you land on them, lava always hurts.
 - Mines get stonier, darker and meaner every three depths.
 
